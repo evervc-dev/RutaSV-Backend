@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.HttpOverrides;
+
 using RutaSV.Api.Middleware;
 using RutaSV.Application;
 using RutaSV.Infrastructure;
+
 using Scalar.AspNetCore;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
