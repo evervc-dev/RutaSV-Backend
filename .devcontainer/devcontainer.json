@@ -1,0 +1,27 @@
+{
+  "name": "RutaSV Backend DevContainer",
+  "dockerComposeFile": [
+    "../docker-compose.dev.yml"
+  ],
+  "service": "rutasv-api",
+  "workspaceFolder": "/app",
+  "shutdownAction": "stopCompose",
+  "postCreateCommand": "dotnet tool restore",
+  "remoteEnv": {
+    "PATH": "${containerEnv:PATH}:/root/.dotnet/tools"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csdevkit",
+        "ms-dotnettools.csharp",
+        "humao.rest-client",
+        "cweijan.vscode-database-client2"
+      ],
+      "settings": {
+        "dotnet.defaultSolution": "RutaSV.slnx"
+      }
+    }
+  },
+  "remoteUser": "root"
+}
