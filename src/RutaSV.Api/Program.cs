@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
 
 using RutaSV.Api.Middleware;
 using RutaSV.Application;
 using RutaSV.Infrastructure;
+using RutaSV.Infrastructure.Persistence;
 
 using Scalar.AspNetCore;
 
@@ -60,6 +62,13 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health");
 app.MapControllers();
+
+if (app.Configuration.GetValue("Database:AutoMigrate", !app.Environment.IsEnvironment("Testing")))
+{
+    await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+    ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await db.Database.MigrateAsync();
+}
 
 app.Run();
 
