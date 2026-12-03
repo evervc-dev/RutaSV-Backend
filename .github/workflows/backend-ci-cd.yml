@@ -54,12 +54,11 @@ jobs:
   cd-publish-package:
     name: Build & Push Docker Image to GHCR
     needs: ci-build-and-test
-    # Solo se ejecuta si el Job de CI fue exitoso y el push fue hacia la rama 'main'
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write # Otorga permiso al GITHUB_TOKEN para subir la imagen a ghcr.io
+      packages: write
 
     steps:
       - name: Descarga de código del repositorio
