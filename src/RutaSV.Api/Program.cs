@@ -63,8 +63,9 @@ app.UseAuthorization();
 app.MapHealthChecks("/health");
 app.MapControllers();
 
-await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
+if (app.Configuration.GetValue("Database:AutoMigrate", !app.Environment.IsEnvironment("Testing")))
 {
+    await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
     ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     await db.Database.MigrateAsync();
 }

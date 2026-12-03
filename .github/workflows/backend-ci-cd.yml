@@ -17,21 +17,6 @@ jobs:
     name: Linter, Build & xUnit Tests
     runs-on: ubuntu-latest
 
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_DB: rutasv_db
-          POSTGRES_USER: rutasv_user
-          POSTGRES_PASSWORD: RutaSV_Pass_202X!
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U rutasv_user -d rutasv_db"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - name: Descarga de codigo del repositorio (Checkout)
         uses: actions/checkout@v4
@@ -63,15 +48,6 @@ jobs:
         run: dotnet list RutaSV.slnx package --vulnerable --include-transitive
 
       - name: Ejecucion de Pruebas Unitarias e Integración con xUnit
-        env:
-          ASPNETCORE_ENVIRONMENT: Development
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_NAME: rutasv_db
-          DB_USER: rutasv_user
-          DB_PASSWORD: RutaSV_Pass_202X!
-          ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=rutasv_db;Username=rutasv_user;Password=RutaSV_Pass_202X!
-          Jwt__SecretKey: ClaveSecretaDeDesarrolloSuperSeguraMinimo32Caracteres!
         run: dotnet test RutaSV.slnx --configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage"
 
   # CD (Construcción de Imagen Docker y GitHub Packages)
