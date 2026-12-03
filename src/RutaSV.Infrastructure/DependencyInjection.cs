@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 using RutaSV.Application.Bookings.Repository;
 using RutaSV.Application.Catalog.Repository;
@@ -32,8 +33,28 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        // Configura la cadena de conexión a la base de datos desde la configuración.
+        // Permite usar variables DB_* en producción y conserva la cadena de conexión estándar.
         string? connectionString = configuration.GetConnectionString("DefaultConnection");
+        string? dbHost = configuration["DB_HOST"];
+
+        if (!string.IsNullOrWhiteSpace(dbHost))
+        {
+            string dbName = configuration["DB_NAME"]
+                ?? throw new InvalidOperationException("DB_NAME es requerida cuando DB_HOST está configurada.");
+            string dbUser = configuration["DB_USER"]
+                ?? throw new InvalidOperationException("DB_USER es requerida cuando DB_HOST está configurada.");
+            string dbPassword = configuration["DB_PASSWORD"]
+                ?? throw new InvalidOperationException("DB_PASSWORD es requerida cuando DB_HOST está configurada.");
+
+            connectionString = new NpgsqlConnectionStringBuilder
+            {
+                Host = dbHost,
+                Port = int.TryParse(configuration["DB_PORT"], out int dbPort) ? dbPort : 5432,
+                Database = dbName,
+                Username = dbUser,
+                Password = dbPassword
+            }.ConnectionString;
+        }
 
         // Configura el contexto de la base de datos utilizando Npgsql (PostgreSQL) y la cadena de conexión proporcionada.
         services.AddDbContext<ApplicationDbContext>(options =>
