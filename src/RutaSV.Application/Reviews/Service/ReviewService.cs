@@ -184,9 +184,13 @@ public sealed class ReviewService(
             throw new ReviewAccessDeniedException("Solo el visitante titular de la reserva puede dejar una reseña.");
         }
 
-        if (reservation.Status != ReservationStatus.COMPLETADA)
+        DateTime nowUtc = DateTime.UtcNow;
+        bool shouldAutoComplete = ReservationCompletionRules.CanAutoComplete(reservation, nowUtc);
+
+        if (reservation.Status != ReservationStatus.COMPLETADA && !shouldAutoComplete)
         {
-            throw new ReviewNotAllowedException("Solo se pueden reseñar reservas en estado COMPLETADA.");
+            throw new ReviewNotAllowedException(
+                "Solo se pueden reseñar reservas completadas o confirmadas cuya fecha y hora ya hayan finalizado.");
         }
 
         bool alreadyExists = await reviewRepository.ExistsByReservationIdAsync(reservationId, cancellationToken);
@@ -195,7 +199,6 @@ public sealed class ReviewService(
             throw new ReviewAlreadyExistsException();
         }
 
-        DateTime nowUtc = DateTime.UtcNow;
         Review review = new()
         {
             Id = Guid.NewGuid(),
@@ -212,6 +215,14 @@ public sealed class ReviewService(
 
         await reviewRepository.ExecuteInTransactionAsync(async ct =>
         {
+            if (shouldAutoComplete)
+            {
+                ReservationHistory autoHistory = ReservationCompletionRules.ApplyAutoCompletion(reservation, nowUtc);
+                await reservationRepository.UpdateAsync(reservation, ct);
+                await reservationRepository.AddHistoryAsync(autoHistory, ct);
+                await reservationRepository.SaveChangesAsync(ct);
+            }
+
             await reviewRepository.AddAsync(review, ct);
             await reviewRepository.SaveChangesAsync(ct);
 

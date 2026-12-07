@@ -8,6 +8,8 @@ using RutaSV.Application.Reviews.DTO;
 using RutaSV.Application.Reviews.Repository;
 using RutaSV.Application.Reviews.Service;
 using RutaSV.Application.Reviews.Validation;
+using RutaSV.Domain.Bookings.Enum;
+using RutaSV.Domain.Bookings.Model;
 using RutaSV.Domain.Catalog.Model;
 using RutaSV.Domain.Identity.Model;
 using RutaSV.Domain.Reviews.Enum;
@@ -173,5 +175,67 @@ public sealed class ReviewServiceTests
         Assert.Equal("custom", resolved);
         Assert.Equal(new DateTime(2026, 12, 1, 6, 0, 0, DateTimeKind.Utc), fromUtc);
         Assert.Equal(new DateTime(2026, 12, 8, 6, 0, 0, DateTimeKind.Utc).AddTicks(-1), toUtc);
+    }
+
+    [Fact]
+    public void ReservationCompletionRules_ShouldAutoCompleteOnlyConfirmedElapsedSessions()
+    {
+        DateTime nowUtc = new(2026, 12, 7, 20, 0, 0, DateTimeKind.Utc); // 14:00 SV
+
+        Reservation pastConfirmed = new()
+        {
+            Status = ReservationStatus.CONFIRMADA,
+            Availability = new Availability
+            {
+                Date = new DateOnly(2026, 12, 7),
+                StartTime = new TimeOnly(9, 0),
+                EndTime = new TimeOnly(12, 0)
+            }
+        };
+
+        Reservation futureConfirmed = new()
+        {
+            Status = ReservationStatus.CONFIRMADA,
+            Availability = new Availability
+            {
+                Date = new DateOnly(2026, 12, 7),
+                StartTime = new TimeOnly(15, 0),
+                EndTime = new TimeOnly(17, 0)
+            }
+        };
+
+        Reservation pastCancelled = new()
+        {
+            Status = ReservationStatus.CANCELADA,
+            Availability = new Availability
+            {
+                Date = new DateOnly(2026, 11, 20),
+                StartTime = new TimeOnly(9, 0),
+                EndTime = new TimeOnly(11, 0)
+            }
+        };
+
+        Reservation pastPending = new()
+        {
+            Status = ReservationStatus.PENDIENTE,
+            Availability = new Availability
+            {
+                Date = new DateOnly(2026, 11, 20),
+                StartTime = new TimeOnly(9, 0),
+                EndTime = new TimeOnly(11, 0)
+            }
+        };
+
+        Assert.True(ReservationCompletionRules.CanAutoComplete(pastConfirmed, nowUtc));
+        Assert.False(ReservationCompletionRules.CanAutoComplete(futureConfirmed, nowUtc));
+        Assert.False(ReservationCompletionRules.CanAutoComplete(pastCancelled, nowUtc));
+        Assert.False(ReservationCompletionRules.CanAutoComplete(pastPending, nowUtc));
+
+        ReservationHistory history = ReservationCompletionRules.ApplyAutoCompletion(pastConfirmed, nowUtc);
+        Assert.Equal(ReservationStatus.COMPLETADA, pastConfirmed.Status);
+        Assert.Equal(nowUtc, pastConfirmed.CompletedAt);
+        Assert.Equal(ReservationStatus.CONFIRMADA, history.PreviousStatus);
+        Assert.Equal(ReservationStatus.COMPLETADA, history.NewStatus);
+        Assert.Null(history.ChangedBy);
     }
 }

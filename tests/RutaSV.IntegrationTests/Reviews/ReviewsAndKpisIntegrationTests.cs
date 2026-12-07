@@ -9,6 +9,8 @@ using RutaSV.Application.Catalog.DTO;
 using RutaSV.Application.Common.DTO;
 using RutaSV.Application.Identity.DTO;
 using RutaSV.Application.Reviews.DTO;
+using RutaSV.Domain.Bookings.Enum;
+using RutaSV.Domain.Bookings.Model;
 using RutaSV.Domain.Catalog.Enum;
 using RutaSV.Domain.Catalog.Model;
 using RutaSV.Domain.Identity.Enum;
@@ -211,6 +213,105 @@ public sealed class ReviewsAndKpisIntegrationTests
         Assert.Equal(1, kpis.TotalReviews);
         Assert.Equal(5.00m, kpis.AverageRating);
         Assert.Equal(100.0m, kpis.StarDistribution.Single(s => s.Stars == 5).Percentage);
+    }
+
+    [Fact]
+    public async Task CreateReviewOnElapsedConfirmedReservation_ShouldAutoCompleteAndAllowReview_WhileBlockingCancelled()
+    {
+        using AuthWebApplicationFactory factory = new();
+        HttpClient client = factory.CreateClient();
+
+        (string operatorToken, Guid _, Company company) = await SeedOperatorAndCompanyAsync(
+            factory, client, "op.autocomp@rutasv.com", "Volcanes Auto SV");
+        Experience exp = SeedExperience(factory, company, "Caminata Santa Ana", "caminata-santa-ana");
+
+        HttpResponseMessage regResp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
+            "turista.auto@rutasv.com", "Turista123!", "Lucía", "Castro", "7333-4444"));
+        Assert.Equal(HttpStatusCode.OK, regResp.StatusCode);
+        AuthResponse touristAuth = (await regResp.Content.ReadFromJsonAsync<AuthResponse>(JsonOptions))!;
+        User visitor = factory.Store.Users.Values.Single(u => u.Email == "turista.auto@rutasv.com");
+        visitor.EmailVerified = true;
+        visitor.Status = UserStatus.ACTIVO;
+
+        Availability pastSlot = new()
+        {
+            Id = Guid.NewGuid(),
+            ExperienceId = exp.Id,
+            Date = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-14)),
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(12, 0),
+            TotalCapacity = 10,
+            ReservedCapacity = 2,
+            Status = AvailabilityStatus.ABIERTA
+        };
+        factory.Store.Availabilities[pastSlot.Id] = pastSlot;
+
+        Reservation pastConfirmed = new()
+        {
+            Id = Guid.NewGuid(),
+            ReservationCode = "RSV-2026-PAST01",
+            ExperienceId = exp.Id,
+            AvailabilityId = pastSlot.Id,
+            VisitorId = visitor.Id,
+            CreatedBy = visitor.Id,
+            Source = ReservationSource.WEB,
+            PeopleCount = 2,
+            UnitPrice = 40m,
+            Total = 80m,
+            Status = ReservationStatus.CONFIRMADA,
+            PaymentStatus = PaymentStatus.PAGADO_DEMO,
+            ContactName = "Lucía Castro",
+            CreatedAt = DateTime.UtcNow.AddDays(-21),
+            ConfirmedAt = DateTime.UtcNow.AddDays(-21)
+        };
+        factory.Store.Reservations[pastConfirmed.Id] = pastConfirmed;
+
+        Reservation pastCancelled = new()
+        {
+            Id = Guid.NewGuid(),
+            ReservationCode = "RSV-2026-PAST02",
+            ExperienceId = exp.Id,
+            AvailabilityId = pastSlot.Id,
+            VisitorId = visitor.Id,
+            CreatedBy = visitor.Id,
+            Source = ReservationSource.WEB,
+            PeopleCount = 1,
+            UnitPrice = 40m,
+            Total = 40m,
+            Status = ReservationStatus.CANCELADA,
+            PaymentStatus = PaymentStatus.REEMBOLSADO_DEMO,
+            ContactName = "Lucía Castro",
+            CreatedAt = DateTime.UtcNow.AddDays(-21),
+            CancelledAt = DateTime.UtcNow.AddDays(-18)
+        };
+        factory.Store.Reservations[pastCancelled.Id] = pastCancelled;
+
+        // Turista reseña reserva CONFIRMADA cuya fecha fue hace 2 semanas -> se autocompleta y crea reseña
+        SetBearer(client, touristAuth.Token);
+        HttpResponseMessage reviewResp = await client.PostAsJsonAsync(
+            $"/api/reservations/{pastConfirmed.Id}/reviews",
+            new CreateReviewRequest(5, "Espectacular", "La vista del cráter fue increíble."));
+        Assert.Equal(HttpStatusCode.Created, reviewResp.StatusCode);
+
+        // Verificar que la reserva pasó a COMPLETADA con historial del sistema
+        Assert.Equal(ReservationStatus.COMPLETADA, factory.Store.Reservations[pastConfirmed.Id].Status);
+        Assert.NotNull(factory.Store.Reservations[pastConfirmed.Id].CompletedAt);
+        Assert.Contains(
+            factory.Store.ReservationHistories.Values,
+            h => h.ReservationId == pastConfirmed.Id && h.NewStatus == ReservationStatus.COMPLETADA && h.ChangedBy is null);
+
+        // Reserva CANCELADA vencida NO puede reseñarse -> 400 Bad Request
+        HttpResponseMessage cancelledReviewResp = await client.PostAsJsonAsync(
+            $"/api/reservations/{pastCancelled.Id}/reviews",
+            new CreateReviewRequest(1, "Cancelada", "No debería permitirse"));
+        Assert.Equal(HttpStatusCode.BadRequest, cancelledReviewResp.StatusCode);
+
+        // Operador ve el KPI actualizado con la nueva reseña
+        SetBearer(client, operatorToken);
+        OperatorReviewKpisDto kpis = (await client.GetFromJsonAsync<OperatorReviewKpisDto>("/api/operator/kpis/reviews", JsonOptions))!;
+        Assert.True(kpis.HasData);
+        Assert.Equal(1, kpis.TotalReviews);
+        Assert.Equal(5.00m, kpis.AverageRating);
     }
 
     private static async Task<(string Token, Guid OperatorId, Company Company)> SeedOperatorAndCompanyAsync(
