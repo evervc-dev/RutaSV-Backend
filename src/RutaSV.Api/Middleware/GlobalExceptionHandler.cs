@@ -7,6 +7,7 @@ using RutaSV.Domain.Bookings.Exception;
 using RutaSV.Domain.Catalog.Exception;
 using RutaSV.Domain.Common;
 using RutaSV.Domain.Identity.Exception;
+using RutaSV.Domain.Reviews.Exception;
 
 namespace RutaSV.Api.Middleware;
 
@@ -50,6 +51,10 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 StatusCodes.Status403Forbidden,
                 "Acceso denegado a la reserva",
                 exception.Message),
+            ReviewAccessDeniedException => (
+                StatusCodes.Status403Forbidden,
+                "Acceso denegado a las reseñas",
+                exception.Message),
             EmailNotVerifiedForBookingException => (
                 StatusCodes.Status403Forbidden,
                 "Correo electrónico no verificado",
@@ -86,6 +91,10 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 StatusCodes.Status409Conflict,
                 "Operación no permitida en el estado actual de la reserva",
                 exception.Message),
+            ReviewAlreadyExistsException => (
+                StatusCodes.Status409Conflict,
+                "Reseña duplicada",
+                exception.Message),
             OperatorRequestNotFoundException => (
                 StatusCodes.Status404NotFound,
                 "Solicitud de operador no encontrada",
@@ -117,6 +126,14 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
             IncidentNotFoundException => (
                 StatusCodes.Status404NotFound,
                 "Incidencia no encontrada",
+                exception.Message),
+            ReviewNotFoundException => (
+                StatusCodes.Status404NotFound,
+                "Reseña no encontrada",
+                exception.Message),
+            ReviewNotAllowedException => (
+                StatusCodes.Status400BadRequest,
+                "Reseña no permitida",
                 exception.Message),
             ExperienceIncompleteForPublicationException => (
                 StatusCodes.Status422UnprocessableEntity,
