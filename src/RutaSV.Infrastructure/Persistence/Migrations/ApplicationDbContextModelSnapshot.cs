@@ -1807,6 +1807,89 @@ namespace RutaSV.Infrastructure.Persistence.Migrations
                     b.ToTable("user_token", (string)null);
                 });
 
+            modelBuilder.Entity("RutaSV.Domain.Reviews.Model.Review", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Comment")
+                        .HasColumnType("text")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("ExperienceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experience_id");
+
+                    b.Property<string>("OperatorReply")
+                        .HasColumnType("text")
+                        .HasColumnName("operator_reply");
+
+                    b.Property<short>("Rating")
+                        .HasColumnType("smallint")
+                        .HasColumnName("rating");
+
+                    b.Property<DateTime?>("RepliedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("replied_at");
+
+                    b.Property<Guid?>("RepliedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replied_by");
+
+                    b.Property<Guid>("ReservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reservation_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasDefaultValue("VISIBLE")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("VisitorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("visitor_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RepliedBy");
+
+                    b.HasIndex("ReservationId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_review_reservation_id");
+
+                    b.HasIndex("VisitorId")
+                        .HasDatabaseName("ix_review_visitor_id");
+
+                    b.HasIndex("ExperienceId", "Status", "CreatedAt")
+                        .HasDatabaseName("ix_review_experience_status_created_at");
+
+                    b.ToTable("review", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_review_rating", "rating >= 1 AND rating <= 5");
+                        });
+                });
+
             modelBuilder.Entity("RutaSV.Domain.Bookings.Model.Refund", b =>
                 {
                     b.HasOne("RutaSV.Domain.Identity.Model.User", "ProcessedByUser")
@@ -2113,6 +2196,40 @@ namespace RutaSV.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("RutaSV.Domain.Reviews.Model.Review", b =>
+                {
+                    b.HasOne("RutaSV.Domain.Catalog.Model.Experience", "Experience")
+                        .WithMany()
+                        .HasForeignKey("ExperienceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RutaSV.Domain.Identity.Model.User", "RepliedByUser")
+                        .WithMany()
+                        .HasForeignKey("RepliedBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("RutaSV.Domain.Bookings.Model.Reservation", "Reservation")
+                        .WithMany()
+                        .HasForeignKey("ReservationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RutaSV.Domain.Identity.Model.User", "Visitor")
+                        .WithMany()
+                        .HasForeignKey("VisitorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Experience");
+
+                    b.Navigation("RepliedByUser");
+
+                    b.Navigation("Reservation");
+
+                    b.Navigation("Visitor");
                 });
 
             modelBuilder.Entity("RutaSV.Domain.Bookings.Model.Reservation", b =>
