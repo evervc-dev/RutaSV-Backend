@@ -13,6 +13,7 @@ using RutaSV.Application.Common.Storage;
 using RutaSV.Application.Identity.DTO;
 using RutaSV.Application.Identity.Repository;
 using RutaSV.Application.Identity.Service;
+using RutaSV.Application.Reviews.Repository;
 using RutaSV.Domain.Bookings.Enum;
 using RutaSV.Domain.Bookings.Model;
 using RutaSV.Domain.Catalog.Enum;
@@ -20,6 +21,8 @@ using RutaSV.Domain.Catalog.Model;
 using RutaSV.Domain.Identity.Enum;
 using RutaSV.Domain.Identity.Exception;
 using RutaSV.Domain.Identity.Model;
+using RutaSV.Domain.Reviews.Enum;
+using RutaSV.Domain.Reviews.Model;
 
 namespace RutaSV.IntegrationTests.Identity;
 
@@ -49,6 +52,7 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IAvailabilityRepository>();
             services.RemoveAll<IFavoriteRepository>();
             services.RemoveAll<IReservationRepository>();
+            services.RemoveAll<IReviewRepository>();
             services.RemoveAll<IEmailService>();
             services.RemoveAll<IGoogleAuthService>();
             services.RemoveAll<IFileStorageService>();
@@ -63,6 +67,7 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
             services.AddScoped<IAvailabilityRepository, FakeAvailabilityRepository>();
             services.AddScoped<IFavoriteRepository, FakeFavoriteRepository>();
             services.AddScoped<IReservationRepository, FakeReservationRepository>();
+            services.AddScoped<IReviewRepository, FakeReviewRepository>();
             services.AddScoped<IEmailService, FakeEmailService>();
             services.AddScoped<IGoogleAuthService, FakeGoogleAuthService>();
             services.AddScoped<IFileStorageService, FakeFileStorageService>();
@@ -117,6 +122,7 @@ public sealed class InMemoryUserStore
     public ConcurrentDictionary<Guid, ReservationHistory> ReservationHistories { get; } = new();
     public ConcurrentDictionary<Guid, Refund> Refunds { get; } = new();
     public ConcurrentDictionary<Guid, ReservationIncident> ReservationIncidents { get; } = new();
+    public ConcurrentDictionary<Guid, Review> Reviews { get; } = new();
     public ConcurrentDictionary<string, string> SentVerificationTokensByEmail { get; } = new();
     public ConcurrentBag<EmailNotificationRequest> SentNotifications { get; } = [];
 }
@@ -1315,5 +1321,209 @@ internal sealed class FakeReservationRepository(InMemoryUserStore store) : IRese
             .Where(i => i.ReservationId == r.Id)
             .OrderByDescending(i => i.CreatedAt)
             .ToList();
+    }
+}
+
+internal sealed class FakeReviewRepository(InMemoryUserStore store) : IReviewRepository
+{
+    public Task<Review?> GetByIdWithDetailsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (!store.Reviews.TryGetValue(id, out Review? review))
+        {
+            return Task.FromResult<Review?>(null);
+        }
+
+        PopulateRelations(review);
+        return Task.FromResult<Review?>(review);
+    }
+
+    public Task<bool> ExistsByReservationIdAsync(Guid reservationId, CancellationToken cancellationToken = default)
+    {
+        bool exists = store.Reviews.Values.Any(r => r.ReservationId == reservationId);
+        return Task.FromResult(exists);
+    }
+
+    public Task<IReadOnlyList<Review>> GetByVisitorIdAsync(Guid visitorId, CancellationToken cancellationToken = default)
+    {
+        List<Review> items = store.Reviews.Values
+            .Where(r => r.VisitorId == visitorId)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToList();
+
+        foreach (Review review in items)
+        {
+            PopulateRelations(review);
+        }
+
+        return Task.FromResult<IReadOnlyList<Review>>(items);
+    }
+
+    public Task<IReadOnlyList<Review>> GetVisibleByOperatorAsync(
+        Guid operatorId,
+        Guid? experienceId = null,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        CancellationToken cancellationToken = default)
+    {
+        List<Review> filtered = FilterOperatorVisible(operatorId, experienceId, null, fromUtc, toUtc)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToList();
+
+        return Task.FromResult<IReadOnlyList<Review>>(filtered);
+    }
+
+    public Task<(IReadOnlyList<Review> Items, int TotalRecords)> GetVisibleByOperatorPagedAsync(
+        Guid operatorId,
+        int pageNumber,
+        int pageSize,
+        Guid? experienceId = null,
+        short? rating = null,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        CancellationToken cancellationToken = default)
+    {
+        List<Review> filtered = FilterOperatorVisible(operatorId, experienceId, rating, fromUtc, toUtc)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToList();
+
+        int total = filtered.Count;
+        List<Review> items = filtered
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+
+        return Task.FromResult(((IReadOnlyList<Review>)items, total));
+    }
+
+    public Task<(IReadOnlyList<Review> Items, int TotalRecords)> GetVisibleByExperiencePagedAsync(
+        Guid experienceId,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        List<Review> filtered = store.Reviews.Values
+            .Where(r => r.ExperienceId == experienceId && r.Status == ReviewStatus.VISIBLE)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToList();
+
+        foreach (Review review in filtered)
+        {
+            PopulateRelations(review);
+        }
+
+        int total = filtered.Count;
+        List<Review> items = filtered
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+
+        return Task.FromResult(((IReadOnlyList<Review>)items, total));
+    }
+
+    public Task<(decimal AverageRating, int TotalReviews)> GetExperienceRatingSummaryAsync(
+        Guid experienceId,
+        CancellationToken cancellationToken = default)
+    {
+        List<short> ratings = store.Reviews.Values
+            .Where(r => r.ExperienceId == experienceId && r.Status == ReviewStatus.VISIBLE)
+            .Select(r => r.Rating)
+            .ToList();
+
+        if (ratings.Count == 0)
+        {
+            return Task.FromResult((0m, 0));
+        }
+
+        decimal avg = (decimal)ratings.Average(r => r);
+        return Task.FromResult((avg, ratings.Count));
+    }
+
+    public Task AddAsync(Review review, CancellationToken cancellationToken = default)
+    {
+        store.Reviews[review.Id] = review;
+        return Task.CompletedTask;
+    }
+
+    public Task UpdateAsync(Review review, CancellationToken cancellationToken = default)
+    {
+        store.Reviews[review.Id] = review;
+        return Task.CompletedTask;
+    }
+
+    public async Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        await operation(cancellationToken);
+    }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        return Task.CompletedTask;
+    }
+
+    private IEnumerable<Review> FilterOperatorVisible(
+        Guid operatorId,
+        Guid? experienceId,
+        short? rating,
+        DateTime? fromUtc,
+        DateTime? toUtc)
+    {
+        List<Review> all = store.Reviews.Values.ToList();
+        foreach (Review review in all)
+        {
+            PopulateRelations(review);
+        }
+
+        IEnumerable<Review> query = all.Where(r =>
+            r.Status == ReviewStatus.VISIBLE
+            && r.Experience is not null
+            && r.Experience.DeletedAt is null
+            && r.Experience.Company is not null
+            && r.Experience.Company.DeletedAt is null
+            && r.Experience.Company.OperatorId == operatorId);
+
+        if (experienceId.HasValue)
+        {
+            query = query.Where(r => r.ExperienceId == experienceId.Value);
+        }
+
+        if (rating.HasValue)
+        {
+            query = query.Where(r => r.Rating == rating.Value);
+        }
+
+        if (fromUtc.HasValue)
+        {
+            query = query.Where(r => r.CreatedAt >= fromUtc.Value);
+        }
+
+        if (toUtc.HasValue)
+        {
+            query = query.Where(r => r.CreatedAt <= toUtc.Value);
+        }
+
+        return query;
+    }
+
+    private void PopulateRelations(Review review)
+    {
+        if (store.Experiences.TryGetValue(review.ExperienceId, out Experience? exp))
+        {
+            if (store.Companies.TryGetValue(exp.CompanyId, out Company? comp))
+            {
+                exp.Company = comp;
+            }
+
+            review.Experience = exp;
+        }
+
+        if (store.Users.TryGetValue(review.VisitorId, out User? visitor))
+        {
+            review.Visitor = visitor;
+        }
+
+        if (store.Reservations.TryGetValue(review.ReservationId, out Reservation? reservation))
+        {
+            review.Reservation = reservation;
+        }
     }
 }

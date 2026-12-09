@@ -14,6 +14,8 @@ using RutaSV.Application.Common.Storage;
 using RutaSV.Application.Identity.Repository;
 using RutaSV.Application.Identity.Security;
 using RutaSV.Application.Identity.Service;
+using RutaSV.Application.Reviews.Repository;
+using RutaSV.Infrastructure.Bookings;
 using RutaSV.Infrastructure.Email;
 using RutaSV.Infrastructure.Persistence;
 using RutaSV.Infrastructure.Repositories;
@@ -73,12 +75,14 @@ public static class DependencyInjection
         services.AddScoped<IAvailabilityRepository, AvailabilityRepository>();
         services.AddScoped<IFavoriteRepository, FavoriteRepository>();
         services.AddScoped<IReservationRepository, ReservationRepository>();
+        services.AddScoped<IReviewRepository, ReviewRepository>();
 
         // Agrega los servicios de seguridad y autenticación al contenedor de servicios.
         services.AddScoped<IJwtProvider, JwtProvider>();
         services.AddScoped<IGoogleAuthService, GoogleAuthService>();
         services.AddSingleton<IBackgroundEmailQueue, BackgroundEmailQueue>();
         services.AddHostedService<BackgroundEmailWorker>();
+        services.AddHostedService<ReservationAutoCompletionWorker>();
         services.AddScoped<SmtpEmailService>();
         services.AddScoped<IEmailService>(sp => sp.GetRequiredService<SmtpEmailService>());
         services.AddScoped<IFileStorageService, MinioStorageService>();

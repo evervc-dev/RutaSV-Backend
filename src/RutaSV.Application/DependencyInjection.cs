@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RutaSV.Application.Bookings.Service;
 using RutaSV.Application.Catalog.Service;
 using RutaSV.Application.Identity.Service;
+using RutaSV.Application.Reviews.Service;
 
 namespace RutaSV.Application;
 
@@ -27,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<IFavoriteService, FavoriteService>();
         services.AddScoped<IReservationService, ReservationService>();
         services.AddScoped<IReservationIncidentCoordinator>(sp => sp.GetRequiredService<IReservationService>());
+        services.AddScoped<IReviewService, ReviewService>();
 
         return services;
     }

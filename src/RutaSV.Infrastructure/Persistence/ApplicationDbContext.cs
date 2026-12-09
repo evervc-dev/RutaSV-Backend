@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RutaSV.Domain.Bookings.Model;
 using RutaSV.Domain.Catalog.Model;
 using RutaSV.Domain.Identity.Model;
+using RutaSV.Domain.Reviews.Model;
 
 namespace RutaSV.Infrastructure.Persistence;
 
@@ -27,6 +28,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<ReservationHistory> ReservationHistories => Set<ReservationHistory>();
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<ReservationIncident> ReservationIncidents => Set<ReservationIncident>();
+    public DbSet<Review> Reviews => Set<Review>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
