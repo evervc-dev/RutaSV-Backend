@@ -76,6 +76,8 @@ public static class DependencyInjection
         services.AddScoped<IFavoriteRepository, FavoriteRepository>();
         services.AddScoped<IReservationRepository, ReservationRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<IDiscoverRepository, DiscoverRepository>();
+        services.AddScoped<IOperatorReportRepository, OperatorReportRepository>();
 
         // Agrega los servicios de seguridad y autenticación al contenedor de servicios.
         services.AddScoped<IJwtProvider, JwtProvider>();
