@@ -29,6 +29,8 @@ public static class DependencyInjection
         services.AddScoped<IReservationService, ReservationService>();
         services.AddScoped<IReservationIncidentCoordinator>(sp => sp.GetRequiredService<IReservationService>());
         services.AddScoped<IReviewService, ReviewService>();
+        services.AddScoped<IDiscoverService, DiscoverService>();
+        services.AddScoped<IOperatorReportService, OperatorReportService>();
 
         return services;
     }
