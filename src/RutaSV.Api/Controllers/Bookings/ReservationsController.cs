@@ -18,6 +18,8 @@ namespace RutaSV.Api.Controllers.Bookings;
 public sealed class ReservationsController(IReservationService reservationService) : ControllerBase
 {
     [HttpPost("reservations")]
+    // Solo los visitantes reservan en línea. El operador registra a sus clientes con la reserva presencial.
+    [Authorize(Roles = "VISITANTE")]
     [ProducesResponseType(typeof(ReservationDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
