@@ -113,7 +113,7 @@ public sealed class ReviewsController(IReviewService reviewService) : Controller
     /// Permite a un visitante calificar y reseñar una reserva completada.
     /// </summary>
     [HttpPost("reservations/{reservationId:guid}/reviews")]
-    [Authorize]
+    [Authorize(Roles = "VISITANTE")]
     [ProducesResponseType(typeof(ReviewDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
