@@ -62,6 +62,11 @@ public sealed class BookingsFlowIntegrationTests
         Assert.Equal(HttpStatusCode.Created, slot2Resp.StatusCode);
         AvailabilityDto slot2 = (await slot2Resp.Content.ReadFromJsonAsync<AvailabilityDto>(JsonOptions))!;
 
+        // El operador no puede reservar en línea, ni siquiera su propia experiencia: solo los visitantes reservan.
+        HttpResponseMessage operatorBookResp = await client.PostAsJsonAsync("/api/reservations", new CreateReservationRequest(
+            exp.Id, slot1.Id, 1, "María López", "operador.bookings@rutasv.com", "7888-9999"));
+        Assert.Equal(HttpStatusCode.Forbidden, operatorBookResp.StatusCode);
+
         // 4. Registrar turista SIN verificar correo -> RN-20 debe devolver 403 EMAIL_NO_VERIFICADO
         HttpResponseMessage regTouristResp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
             "turista.flow@rutasv.com", "Turista123!", "Carlos", "Méndez", "7000-1111"));
